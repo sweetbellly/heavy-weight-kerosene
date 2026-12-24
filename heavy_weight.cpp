@@ -326,7 +326,7 @@ const std::pair<const char*, float> kMuscleStart[] = {{"body.upper_arm_muscle", 
                                                       {"body.back_muscle", 30.f}, {"body.chest_muscle", 40.f}, {"body.neck_muscle", 10.f}, {"body.thigh_muscle", 40.f},
                                                       {"body.calf_muscle", 40.f}, {"body.butt_muscle", 20.f}};
 struct Shipped { const char* file; const char* old; };
-const Shipped kShipped[2] = {{"jason_default.ini", "jason_fat_max.ini"}, {"lucia_pear.ini", "lucia_fat_max.ini"}};
+const Shipped kShipped[2] = {{"jason_default.ini", "jason_fat_max.ini"}, {"lucia_apple.ini", "lucia_fat_max.ini"}};
 const char* const kShippedMuscle[2] = {"jason_buffed.ini", "lucia_the_juice.ini"};
 const char* const kShippedLean[2] = {"jason_underweight.ini", "lucia_underweight.ini"};
 const Vals kNothing = {{"body.chest_muscle", 0.f}};
@@ -6232,7 +6232,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Heavy Weight");
-    snprintf(out->version, sizeof out->version, "1.2.0");
+    snprintf(out->version, sizeof out->version, "1.2.1");
     return KEROSENE_OK;
 }
 
@@ -6338,7 +6338,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Heavy Weight 1.2.0 started (data: %s)", dir);
+    logf("Heavy Weight 1.2.1 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

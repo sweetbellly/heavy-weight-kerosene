@@ -15,7 +15,7 @@ Heavy Weight makes the range of bodies in the game wider, for Lucia and Jason:
 
 You get there by playing, as with the game's own levels: eat, train and sleep.
 
-![Lucia at five fat levels, from Min to Max, each at muscle level 1, 5 and 11](screenshots/lucia-levels.jpg)
+![Lucia at five fat levels, from Min to Max, each at muscle level 1, 5 and 11, with the Apple preset](screenshots/lucia-levels-apple.jpg)
 
 ![Jason at five fat levels, from Min to Max, each at muscle level 1, 4 and 10](screenshots/jason-levels.jpg)
 
@@ -95,7 +95,7 @@ You get there by playing, as with the game's own levels: eat, train and sleep.
 ### Updating
 
 Copy the new zip's `mods` folder over yours. Your own bodies in `presets` stay; `garments.ini` is replaced, so back it up first if you changed it.
-Saves from older versions keep their levels. Don't go back to an older version with saves made in 1.2.0: it doesn't know the new levels and shows other ones.
+Saves from older versions keep their levels. Don't go back to an older version with saves made in 1.2.0 or newer: it doesn't know the new levels and shows other ones.
 From 0.25: Lucia and Jason keep the bodies from the old lucia_fat_max.ini and jason_fat_max.ini as long as those files are there.
 
 ## Editing the bodies
@@ -113,11 +113,21 @@ ready-made one, and Undo Changes takes back everything since you opened the page
 
 | | Lucia | Jason |
 |---|---|---|
-| Max Fat | Pear (default), Apple, Hourglass | Default, Beer Belly |
+| Max Fat | Apple (default), Realistic Apple, Pear, Hourglass | Default, Beer Belly |
 | Min Fat | Underweight (default) | Underweight (default) |
 | Max Muscles | The Juice (default) | Buffed (default) |
 
 Default Vanilla, in each of them, adds nothing to the game's own body.
+
+Lucia with **Apple** is at the top of this page. The same levels with two of the others:
+
+**Realistic Apple**, the same belly with slimmer hips and legs:
+
+![Lucia at five fat levels, each at muscle level 1, 5 and 11, with the Realistic Apple preset](screenshots/lucia-levels-realistic-apple.jpg)
+
+**Pear**, more of it on the hips and legs:
+
+![Lucia at five fat levels, each at muscle level 1, 5 and 11, with the Pear preset](screenshots/lucia-levels.jpg)
 
 Tools has previews of every fat and muscle level, and the buttons **Fat +1/-1** and **Muscle +1/-1**, which go through all of them, the game's own included.
 
