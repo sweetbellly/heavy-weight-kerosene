@@ -2288,7 +2288,110 @@ void quickTick() {
     for (int i = 0; i < 2; ++i)
         if (recPut(to[i], kMethods[i].dress)) g_methods[i] = to[i];
 }
+// ---- the gym's weights: 11 for Lucia, 10 for Jason, one opened by each muscle level ----
+// Changes in the loaded gym script (000476, 1.0.2.1; +E8 its code): the menu's rows, up and down, the numbers (lbs and kg), which are open,
+// "(CURRENT)", the bars, plates, pins and dumbbells, how hard the chosen one is (by the level: at it the game's hardest) and the step the
+// workout is reported as (a lighter one fills the ring less). A mission with its own word on the weight: all as the game has it.
+#include "gym_weights.inc"
+constexpr uint32_t kGymScript = 0x9EDAAB12;
+constexpr int kGymN = int(sizeof kGymPatches / sizeof *kGymPatches);
+std::vector<uint8_t> g_gymOurs[kGymN], g_gymTheirs[kGymN];  // made up from the loaded script; what stood there
+uint64_t fnv1a(const uint8_t* b, size_t n, uint64_t h = 0xCBF29CE484222325ull) {
+    for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 0x100000001B3ull;
+    return h;
+}
+bool gymPut(uintptr_t a, const uint8_t* b, size_t n) {
+    __try {
+        memcpy(reinterpret_cast<void*>(a), b, n);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+// Our side of every place, with what is taken from the game's code; false: this isn't the script as known (and nothing was changed).
+bool gymMake(uintptr_t code, uint32_t& bad) {
+    std::vector<uint8_t> theirs[kGymN], ours[kGymN];
+    for (int i = 0; i < kGymN; ++i) {
+        const GymPatch& p = kGymPatches[i];
+        theirs[i].resize(p.size), bad = p.at;
+        if (!peek(code + p.at, theirs[i].data(), p.size) || fnv1a(theirs[i].data(), p.size) != p.theirs) return false;
+        ours[i].assign(p.ours, p.ours + p.size);
+    }
+    uint64_t h = fnv1a(nullptr, 0);
+    for (const GymTake& t : kGymTake) {
+        bad = t.from;
+        if (t.patch >= kGymN || size_t(t.to) + t.size > ours[t.patch].size() || !peek(code + t.from, ours[t.patch].data() + t.to, t.size)) return false;
+        h = fnv1a(ours[t.patch].data() + t.to, t.size, h);
+    }
+    if (h != kGymTakeHash) return false;
+    for (int i = 0; i < kGymN; ++i) g_gymTheirs[i].swap(theirs[i]), g_gymOurs[i].swap(ours[i]);
+    return true;
+}
+// 1: ours stand everywhere, 0: the game's do, -1: neither (some of each, or another script).
+int gymState(uintptr_t code) {
+    static std::vector<uint8_t> now;
+    int ours = 0, theirs = 0;
+    for (int i = 0; i < kGymN; ++i) {
+        const GymPatch& p = kGymPatches[i];
+        now.resize(p.size);
+        if (!peek(code + p.at, now.data(), p.size)) return -1;
+        if (fnv1a(now.data(), p.size) == p.theirs) { ++theirs; continue; }
+        if (g_gymOurs[i].size() != p.size) return -1;
+        if (!i) for (uint32_t k : kGymLevelAt) now[k] = g_gymOurs[0][k];
+        ours += now == g_gymOurs[i];
+    }
+    return ours == kGymN ? 1 : theirs == kGymN ? 0 : -1;
+}
+bool gymWrite(uintptr_t code, bool on) {  // the new code first, what leads to it after; back the other way
+    for (int k = 0; k < kGymN; ++k) {
+        const int i = on ? k : kGymN - 1 - k;
+        const auto& b = on ? g_gymOurs[i] : g_gymTheirs[i];
+        if (b.size() != kGymPatches[i].size || !gymPut(code + kGymPatches[i].at, b.data(), b.size())) return false;
+    }
+    return true;
+}
+void gymLevels(uintptr_t code, const int level[2]) {  // Lucia's, Jason's; stored as the script's operands are
+    for (int i = 0; i < 2; ++i) {
+        const uint8_t v = uint8_t((level[i] * 0x65) ^ 0x85);
+        uint8_t is = v;
+        const uintptr_t at = code + kGymPatches[0].at + kGymLevelAt[i];
+        if (peek(at, &is, 1) && is != v) gymPut(at, &v, 1);
+    }
+}
+void gymSet(bool on) {  // plain memory, from any thread; all as known or nothing
+    static bool said = false;
+    const uintptr_t at = scriptAt(kGymScript);
+    uintptr_t code = 0;
+    if (!at || !rd(at + 0xE8, code) || !code) return;
+    const int is = gymState(code);
+    if (!on) {
+        if (is != 0 && !g_gymTheirs[0].empty()) gymWrite(code, false);
+        return;
+    }
+    const int level[2] = {muscleLevel(LUCIA), muscleLevel(JASON)};
+    if (is != 1) {
+        uint32_t bad = 0;
+        if (said) return;
+        if (is != 0 || !gymMake(code, bad)) {
+            said = true, logf("gym weights: the game's script isn't as known (%X): left alone", bad);
+            return;
+        }
+        if (!gymWrite(code, true)) {
+            said = true, gymWrite(code, false), logf("gym weights: couldn't be put in: left alone");
+            return;
+        }
+        logf("gym weights: in (Lucia level %d, Jason level %d)", level[0], level[1]);
+    }
+    gymLevels(code, level);
+}
+void gymTick() {
+    static double next = 0;
+    if (g_now < next && next - g_now < 1.0) return;
+    next = g_now + 0.5;
+    gymSet(true);
+}
 void skinOff() {  // the rows the game's own again: plain memory, from any thread
+    gymSet(false);
     quickOff();
     if (g_gameState > 0) for (int w : {JASON, LUCIA}) skinPut(w, skinRows(w), -1, 0);
 }
@@ -5660,6 +5763,7 @@ void tick(void*, double dt) {
     strengthTick(who);
     rewordTick(who);
     skinTick(who, ped);
+    gymTick();
     quickTick();
     namesTick(who);
     const uintptr_t store = storeOf(ped);
