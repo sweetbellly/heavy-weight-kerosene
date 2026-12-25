@@ -12,6 +12,8 @@ Heavy Weight makes the range of bodies in the game wider, for Lucia and Jason:
 
 - **Fat, both ways.** The game has 4 body fat levels. Here there are 18: ten above the game's heaviest and four below its thinnest.
 - **Bigger muscles.** The game stops at strength level 4, or 5 for Lucia. Here Jason goes up to 10 and Lucia to 11.
+- **Heavier weights in the gym.** 11 for Lucia and 10 for Jason on every strength exercise, one for each muscle level.
+- **A stuffed belly.** It grows with every bite and goes back as the hours pass.
 
 You get there by playing, as with the game's own levels: eat, train and sleep.
 
@@ -59,6 +61,57 @@ You get there by playing, as with the game's own levels: eat, train and sleep.
 - The skin detail is that of the game's strongest bodies, steroids included. You choose which level gets which.
 - From Level 5 on Lucia's strength and health are the game's top values.
 
+## Weights in the gym
+
+The game has 5 weights for Lucia and 4 for Jason. Here there is one for every muscle level: 11 for Lucia, 10 for Jason. They are on all eleven
+exercises with a weight to pick, in pounds or kilograms, whichever the game is set to.
+
+**Lucia**, pounds:
+
+| Level | Bench press | Squat | Deadlift | Hip thrust | Leg press | Lat pulldown | Leg extension | Chest fly | Cable crossover | Dumbbell curl | Shoulder press |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **1** | 65 | 85 | 135 | 75 | 140 | 50 | 60 | 40 | 20 | 15 | 15 |
+| **2** | 95 | 125 | 175 | 115 | 230 | 70 | 90 | 60 | 40 | 20 | 25 |
+| **3** | 125 | 165 | 205 | 165 | 300 | 90 | 120 | 80 | 60 | 25 | 35 |
+| **4** | 155 | 205 | 245 | 205 | 390 | 110 | 150 | 100 | 80 | 30 | 45 |
+| **5** | 185 | 235 | 285 | 275 | 470 | 130 | 180 | 120 | 100 | 35 | 50 |
+| **6** | 225 | 255 | 305 | 325 | 520 | 140 | 195 | 140 | 110 | 40 | 65 |
+| **7** | 315 | 315 | 365 | 365 | *570* | 150 | 210 | 155 | 120 | 45 | 80 |
+| **8** | *335* | 355 | 415 | *385* | 630 | 160 | 225 | 170 | 130 | 50 | 95 |
+| **9** | *355* | *375* | *435* | *405* | *680* | 170 | 240 | 200 | 140 | 65 | *105* |
+| **10** | *375* | *395* | *455* | *425* | *730* | 180 | 255 | 215 | 150 | 80 | *115* |
+| **11** | *405* | *415* | *475* | *455* | *780* | 190 | 270 | 230 | 160 | 95 | *125* |
+
+**Jason**, pounds:
+
+| Level | Bench press | Squat | Deadlift | Hip thrust | Leg press | Lat pulldown | Leg extension | Chest fly | Cable crossover | Dumbbell curl | Shoulder press |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **1** | 135 | 225 | 255 | 225 | 360 | 120 | 150 | 140 | 60 | 35 | 50 |
+| **2** | 185 | 255 | 305 | 265 | 450 | 140 | 180 | 170 | 80 | 40 | 65 |
+| **3** | 225 | 315 | 365 | 325 | 520 | 160 | 210 | 200 | 100 | 45 | 80 |
+| **4** | 315 | 355 | 415 | 365 | 630 | 180 | 240 | 230 | 120 | 65 | 95 |
+| **5** | *345* | *385* | *455* | *405* | *720* | 190 | 250 | 235 | 130 | 80 | *105* |
+| **6** | *375* | *415* | *495* | *445* | *810* | 200 | 260 | 240 | 140 | 95 | *115* |
+| **7** | *405* | *455* | *535* | *495* | *900* | 210 | 270 | *250* | 150 | *105* | *125* |
+| **8** | *435* | *495* | *585* | *535* | *990* | 220 | 280 | *260* | 160 | *115* | *135* |
+| **9** | *465* | *545* | *635* | *585* | *1080* | 230 | *290* | *270* | 170 | *125* | *145* |
+| **10** | *495* | *585* | *675* | *635* | *1170* | 240 | *300* | *280* | 180 | *135* | *155* |
+
+- Each muscle level opens one more weight. The ones above are greyed out, and "(CURRENT)" stands at the level.
+- The equipment follows: Lucia goes on to Jason's bars and plates, both to heavier dumbbells, and the pin goes further down the stack. Past the
+  heaviest the game has, only the number grows (*in italics*).
+- Reps and effort go by the level: the weight at it is the hardest, the ones below get easier.
+- A lighter weight fills the workout ring less, as in the game: at the level most, three or more below it least.
+- Where a mission sets the weight itself, all is as in the game.
+
+## Stuffed belly
+
+- Every bite makes the belly bigger, for whoever eats: also when one feeds the other. It counts with a full calorie bar too; the calories
+  themselves are the game's and don't change.
+- It goes back with the game's time, in 8 hours from full to empty. Sleeping and waiting count.
+- It comes on top of any fat and muscle level, and is kept per save slot.
+- **Edit Stuffed Belly** has its shape for each character and the hours to digest. **Stuffed Belly** in the menu switches it off.
+
 ## Lucia's training mission, Making Gainz
 
 - **Fat:** she ends the montage at Low 4 (vanilla "Low"), as in the game, but gets there step by step. From above she loses it, from below she gains it, in up
@@ -90,7 +143,7 @@ You get there by playing, as with the game's own levels: eat, train and sleep.
    ![Copy the Kerosene folder and HeavyWeight.asi from the zip into your mods folder](screenshots/install.png)
 
 3. Start the game, open Kerosene's menu: Addons > Heavy Weight.
-   Belly Physics, Arms Avoid Hips, Clothes Fit and the stage names can be switched off there.
+   Stuffed Belly, Belly Physics, Arms Avoid Hips, Clothes Fit and the stage names can be switched off there.
 
 ### Updating
 
@@ -100,16 +153,18 @@ From 0.25: Lucia and Jason keep the bodies from the old lucia_fat_max.ini and ja
 
 ## Editing the bodies
 
-Addons > Heavy Weight has three editors for the character you play:
+Addons > Heavy Weight has four editors for the character you play:
 
 - **Edit Max Fat**: the body at Max, the heaviest. Chest, belly, hips, butt, legs, arms, back, neck and face, how the arms hang, how the belly
   swings, and the weight the pause menu shows. The levels from Chubby 1 on grow evenly towards it.
 - **Edit Min Fat**: the body at Min, the thinnest, with its face and weight. Low 3 to Low 1 grow evenly towards it.
 - **Edit Max Muscles**: the muscles at the top level, on top of whatever fat she or he has, plus Replace Fat, Weight Added and Skin Detail
   Texture (which of the game's skin detail maps each level gets, on its own and with fat).
+- **Edit Stuffed Belly**: the belly when it is full (Belly Fat, Belly Roundness, Love Handles), on top of whatever body there is, and Hours To
+  Digest. Fill Up and Empty are there to try it without eating.
 
-While you are on a page the character has that body, so you see every change at once; going back saves it. Load Preset starts from a
-ready-made one, and Undo Changes takes back everything since you opened the page. The presets:
+While you are on a page the character has that body, so you see every change at once; going back saves it. In the first three, Load Preset
+starts from a ready-made one, and Undo Changes takes back everything since you opened the page. The presets:
 
 | | Lucia | Jason |
 |---|---|---|
@@ -149,6 +204,7 @@ The files in `mods\Kerosene\addons\heavy-weight` can be edited while the game ru
   A file of your own here, such as lucia_very_round.ini, shows up under Load Preset as "Very Round".
   body.* percent, face.* percent, fit.arms_out degrees, fit.arm_gap and fit.arm_gap_no_muscle cm, fit.shoulder_w cm, physics.belly* percent, stats.weight pounds,
   mix.less_fat (Replace Fat) percent, skin.* the muscle levels' skin detail.
+- stuffed.ini: the stuffed belly, written by its editor. Delete it to go back to the default.
 - garments.ini: clothes, made on the addon's Clothes page.
 
 ## How it works
@@ -173,6 +229,18 @@ The body itself is a set of named controls (belly fat, hip width, calf muscle..)
 level's numbers in their place. Above Max the game's own Max is the start and the body from Edit Max Fat (or the preset) is the end; the levels between are
 blended evenly. Below Low it is the same between the game's Low and the body from Edit Min Fat. Fat and shape are replaced, muscle is added to what the game has for your muscle level. The wardrobe's and the pause menu's copies of a
 character are found and shaped the same way.
+
+### The gym's weights
+
+The weights of the gym's menu are numbers in the game's gym script, and so is how many of them there are. The addon changes that script where it is loaded
+in memory: the rows, the numbers, which are open, what bar, plates, pin or dumbbell goes with each, and which step the workout is counted as. Before that it
+checks that the script is the one it knows, byte by byte; if not, it leaves the gym alone and says so. When the addon unloads, the game's own code goes back.
+None of that code is in this repository: what is needed of it is read from the game.
+
+### The stuffed belly
+
+The fitness script gives a character the calories of each bite. A small addition there also counts the bite for the belly, before the calorie bar's limit. How full
+the belly is adds to the body controls for the belly, after fat and muscle, so the clothes come along as they do with the fat levels.
 
 ### The face
 

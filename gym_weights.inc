@@ -323,5 +323,5 @@ const GymTake kGymTake[] = {
     {20, 45, 0x3BCFD, 37},
     {20, 90, 0x370FF, 16},
     {24, 138, 0x38642, 6}};
-constexpr uint64_t kGymTakeHash = 0x66FA8D186818516Cull;
+constexpr uint64_t kGymTakeHash = 0x581B796C081DC0E6ull;
 constexpr uint32_t kGymLevelAt[2] = {74, 79};  // in the first patch: Lucia's and Jason's level

@@ -535,6 +535,7 @@ struct State {
     int muscle = 0;     // the game's muscle level: 0 Low .. 3 Max, as last read
     int health = 0;     // the most health she had before it was raised with stage 5; 0: not raised
     int mus = 0;        // muscle stages of ours on top of its Max: 1 is stage 5
+    float full = 0;     // the belly after meals: 0 empty, 1 full (stuffTick)
     int phase = 0;      // Lucia's buffed phase (phaseTick): 1 seen, 2 unlocked by the mod, 3 its last mission seen
     Vec ref[4];         // the game's own fat controls at each vanilla level, as seen
 };
@@ -543,6 +544,7 @@ bool g_enabled = true;
 bool g_unlock = true;  // Unlock Weight Gain After Making Gainz
 void storyForget();     // a load: what was seen of a story change is void
 void calForget();
+void stuffForget();
 void phaseForget();
 void liveInvalidate(double delay);  // the live fitness records are looked for again after this many seconds
 bool g_preview = false;
@@ -559,6 +561,7 @@ void saveState() {
     f << hint;
     for (int w = 0; w < 2; ++w) {
         const State& s = g_st[w];
+        f << whoKey(w) << ".full=" << s.full << "\n";
         f << whoKey(w) << ".vanilla=" << s.vanilla << "\n" << whoKey(w) << ".extra=" << s.extra << "\n" << whoKey(w) << ".muscle=" << s.muscle << "\n" << whoKey(w) << ".mus=" << s.mus << "\n" << whoKey(w) << ".health=" << s.health << "\n" << whoKey(w) << ".phase=" << s.phase << "\n";
     }
     g_dirty = false;
@@ -603,6 +606,7 @@ void loadState() {
         if (kv.count(p + ".muscle")) s.muscle = std::max(0, std::min(4, atoi(kv[p + ".muscle"].c_str())));
         if (kv.count(p + ".health")) s.health = std::max(0, std::min(100, atoi(kv[p + ".health"].c_str())));
         if (kv.count(p + ".phase")) s.phase = std::max(0, std::min(3, atoi(kv[p + ".phase"].c_str())));
+        if (kv.count(p + ".full")) s.full = std::max(0.f, std::min(1.f, strtof(kv[p + ".full"].c_str(), nullptr)));
         if (kv.count(p + ".mus")) s.mus = std::max(0, std::min(topStage(w) - 4, atoi(kv[p + ".mus"].c_str())));
         for (int r = 0; r < 4; ++r)
             for (const RefRow& row : kRefs) s.ref[r][row.id] = row.at[w][r];
@@ -1045,8 +1049,50 @@ bool bodyBase(int who, const Kit* worn, bool young, Vec& own) {
     for (auto& c : *b) if (auto o = own.find(c.first); o != own.end()) o->second = c.second;
     return true;
 }
+// ---- the stuffed belly's shape ----
+// A few controls of the belly on top of whatever body there is, by how full it is. The game moves the clothes along with these (pushing
+// the belly's bones instead, as tried in 0.28, left the clothes behind). Per character in stuffed.ini: "lucia.body.belly_round=40".
+constexpr const char* kStuffKeys[] = {"body.belly_fat", "body.belly_round", "body.love_handles"};
+constexpr int kStuffN = int(sizeof kStuffKeys / sizeof *kStuffKeys);
+const float kStuffShipped[2][kStuffN] = {{50, 20, 0}, {50, 15, 10}};  // Jason, Lucia
+Vals g_stuff[2];
+bool g_stuffOn = true;
+float g_stuffShown[2] = {-1, -1};  // what is on the body: follows State::full smoothly, or 1 while its page is open; below 0: not begun
+bool g_stuffQuick[2] = {};         // on its way to or from what the page shows: faster
+int g_stuffEdit = -1;              // whose belly is shown full while its page is open
+bool isStuff(uint32_t id) { return id == 0xEFC858C0u || id == 0x74A5940Eu || id == 0xA1AEDE2Au || id == 0xB0C81E7Fu || id == 0x9FFEC641u; }
+float stuffShown(int who) {
+    if (who < 0 || who > 1) return 0;
+    return g_stuffShown[who] >= 0 ? g_stuffShown[who] : g_stuffOn ? g_st[who].full : 0.f;
+}
+void addStuffed(int who, const Vec& own, Vec& out) {
+    const float full = stuffShown(who);
+    if (full <= 0) return;
+    auto at = [&](uint32_t id) { auto i = out.find(id); return i != out.end() ? i->second : own.at(id); };
+    for (const Control& c : kControls) {
+        float x = valOf(g_stuff[who], std::string("body.") + c.key) * 0.01f;
+        if (x == 0 || !own.count(c.more)) continue;
+        if (c.less && x > 0 && own.count(c.less)) x += std::max(0.f, at(c.less));  // a thin body's belly is drawn in: none of that is left when it is full
+        x *= full;
+        if (c.less && own.count(c.less)) {  // first what there is too much of the other way
+            const uint32_t to = x > 0 ? c.more : c.less, from = x > 0 ? c.less : c.more;
+            const float take = std::min(std::fabs(x), std::max(0.f, at(from)));
+            if (take > 0) out[from] = clampCtl(at(from) - take);
+            out[to] = clampCtl(at(to) + std::fabs(x) - take);
+        } else {
+            out[c.more] = clampCtl(at(c.more) + x);
+        }
+    }
+}
+Vec bodyTargets(int who, int stage, const Vec& own, float love, float m, uintptr_t ped);
 // The control values a ped gets over what the game has on it (own).
 Vec targets(int who, int stage, const Vec& own, float love = 0, float m = 0, uintptr_t ped = 0) {
+    if (stage < 0) return {};
+    Vec out = bodyTargets(who, stage, own, love, m, ped);
+    addStuffed(who, own, out);
+    return out;
+}
+Vec bodyTargets(int who, int stage, const Vec& own, float love, float m, uintptr_t ped) {
     if (stage < 0) return {};
     Vec base = own;
     bool young = false;
@@ -1119,7 +1165,7 @@ bool adopt(Hold& h, int who, const Vec& now) {
         for (auto& c : *kitBody(who, k->kit)) if (auto o = own.find(c.first); o != own.end()) o->second = c.second;
         const Vec want = targets(who, stageOf(who), own, 0, musclePart(who, realOurs(who)), h.ped);
         int off = 0;
-        for (auto& kv : want) off += kv.first != kLoveHandles && std::fabs(now.at(kv.first) - kv.second) > 2e-3f;
+        for (auto& kv : want) off += kv.first != kLoveHandles && !isStuff(kv.first) && std::fabs(now.at(kv.first) - kv.second) > 2e-3f;
         if ((want.size() >= 5 && off <= 2) || (stageOf(who) >= kStages && !want.empty() && off == 0)) {
             for (auto& kv : want) h.written[kv.first] = now.at(kv.first);
             h.own = own;
@@ -1139,7 +1185,7 @@ bool adopt(Hold& h, int who, const Vec& now) {
     const Vec want = targets(who, stage, own);
     int same = 0;
     for (auto& kv : want) {
-        if (kindOf(kv.first) == K_MUSCLE || kv.first == kLoveHandles) continue;  // (love handles: less under some clothes)
+        if (kindOf(kv.first) == K_MUSCLE || kv.first == kLoveHandles || isStuff(kv.first)) continue;  // (love handles: less under some clothes)
         if (std::fabs(now.at(kv.first) - kv.second) > 1e-3f) return false;
         ++same;
     }
@@ -1198,7 +1244,7 @@ std::vector<SaveEvent> g_events;
 // The ticks stop in the pause menu, so a save made there and the game quit from the same menu was never heard of: its slot
 // kept the stages of the save before it. So the hook itself adds the slot's rows to saves.ini (the last row of a slot
 // counts), from what the last tick left here. The next tick, if one comes, writes the whole file anyway. Under g_evLock.
-struct LastStages { bool ok = false; std::string file; int v[2][5] = {}; } g_last;
+struct LastStages { bool ok = false; std::string file; int v[2][6] = {}; } g_last;
 int g_hookSlot = -1;
 ULONGLONG g_hookSlotT = 0;
 void addSlotRows(int slot) {
@@ -1214,7 +1260,8 @@ void addSlotRows(int slot) {
     for (int w = 0; w < 2; ++w) {
         const int* v = g_last.v[w];
         f << slot << "." << whoKey(w) << "=" << v[0] << "," << v[1] << "," << v[2] << "," << v[3];
-        if (v[4]) f << "," << v[4];
+        if (v[4] || v[5]) f << "," << v[4];
+        if (v[5]) f << "," << v[5];
         f << "\n";
     }
     g_hookSlot = slot, g_hookSlotT = t;
@@ -1298,8 +1345,9 @@ void unhookSaves() {
     if (!waitOut(g_inHook)) pinModule("a file call is still inside the save hook");
 }
 
-// Each slot's stages: saves.ini, "<slot>.<who>=<vanilla>,<extra>,<mus>,<the game's muscle level>", then State::phase if there is one.
-struct SlotStages { int vanilla, extra, mus, muscle = -1, phase = 0; };
+// Each slot's stages: saves.ini, "<slot>.<who>=<vanilla>,<extra>,<mus>,<the game's muscle level>", then State::phase and how full the belly is (of 1000) if there are any.
+struct SlotStages { int vanilla, extra, mus, muscle = -1, phase = 0, full = 0; };
+int fullOf(int w) { return int(std::lround(g_st[w].full * 1000)); }
 std::map<int, SlotStages> g_slot[2];
 int g_loadedSlot = -1;
 void loadSlots() {
@@ -1308,10 +1356,10 @@ void loadSlots() {
         int slot = -1;
         char who[16] = "";
         if (sscanf(e.first.c_str(), "%d.%15s", &slot, who) != 2 || slot < 0) continue;
-        int v = -1, x = 0, m = 0, g = -1, ph = 0;
-        if (sscanf(e.second.c_str(), "%d,%d,%d,%d,%d", &v, &x, &m, &g, &ph) < 2) continue;
+        int v = -1, x = 0, m = 0, g = -1, ph = 0, fu = 0;
+        if (sscanf(e.second.c_str(), "%d,%d,%d,%d,%d,%d", &v, &x, &m, &g, &ph, &fu) < 2) continue;
         const int w = strcmp(who, "jason") == 0 ? JASON : strcmp(who, "lucia") == 0 ? LUCIA : -1;
-        if (w >= 0) g_slot[w][slot] = {v, x, std::max(0, std::min(topStage(w) - 4, m)), g >= 0 && g <= 4 ? g : -1, std::max(0, std::min(3, ph))};
+        if (w >= 0) g_slot[w][slot] = {v, x, std::max(0, std::min(topStage(w) - 4, m)), g >= 0 && g <= 4 ? g : -1, std::max(0, std::min(3, ph)), std::max(0, std::min(1000, fu))};
     }
 }
 void saveSlots() {
@@ -1323,7 +1371,7 @@ void saveSlots() {
     std::ofstream f(g_dir + "saves.ini", std::ios::trunc);
     f << "# Heavy Weight per save slot (SARC number): <slot>.<who>=<vanilla fat level>,<added fat stages>,<added muscle stages>,<vanilla muscle level>\n";
     for (int w = 0; w < 2; ++w)
-        for (auto& s : g_slot[w]) f << s.first << "." << whoKey(w) << "=" << s.second.vanilla << "," << s.second.extra << "," << s.second.mus << "," << s.second.muscle << (s.second.phase ? "," + std::to_string(s.second.phase) : "") << "\n";
+        for (auto& s : g_slot[w]) f << s.first << "." << whoKey(w) << "=" << s.second.vanilla << "," << s.second.extra << "," << s.second.mus << "," << s.second.muscle << (s.second.phase || s.second.full ? "," + std::to_string(s.second.phase) : "") << (s.second.full ? "," + std::to_string(s.second.full) : "") << "\n";
 }
 // A load is told apart from the load menu: the menu may read every slot's save at once, a load reads one slot's, and only
 // a load rebuilds the played ped afterwards. So one slot read alone becomes a candidate, applied when the played ped changes
@@ -1341,6 +1389,7 @@ void applyLoad(int slot) {
     for (int w = 0; w < 2; ++w) {
         auto it = g_slot[w].find(slot);
         g_st[w].phase = it != g_slot[w].end() ? it->second.phase : 0;
+        g_st[w].full = it != g_slot[w].end() ? it->second.full * 0.001f : 0.f;
         if (it != g_slot[w].end()) {
             if (it->second.vanilla >= 0) g_st[w].vanilla = it->second.vanilla;
             g_st[w].extra = it->second.extra, g_st[w].mus = it->second.mus;
@@ -1353,6 +1402,7 @@ void applyLoad(int slot) {
     }
     storyForget();
     calForget();
+    stuffForget();
     phaseForget();
     g_dress[0] = g_dress[1] = Dress{};
     g_freshUntil = g_now + 12.0;
@@ -1363,7 +1413,7 @@ void applyLoad(int slot) {
          g_st[LUCIA].extra, g_st[LUCIA].mus, g_st[JASON].vanilla, g_st[JASON].extra, g_st[JASON].mus);
 }
 void keepStages(int slot) {
-    for (int w = 0; w < 2; ++w) g_slot[w][slot] = {g_st[w].vanilla, g_st[w].extra, g_st[w].mus, g_muscleKnown[w] ? g_st[w].muscle : -1, g_st[w].phase};
+    for (int w = 0; w < 2; ++w) g_slot[w][slot] = {g_st[w].vanilla, g_st[w].extra, g_st[w].mus, g_muscleKnown[w] ? g_st[w].muscle : -1, g_st[w].phase, fullOf(w)};
     saveSlots();
 }
 // At the end of every tick: what a save made before the next one goes with (see addSlotRows). Not while a load may be under way.
@@ -1373,8 +1423,8 @@ void leaveStages() {
     g_last.ok = g_firstPedSeen && g_candidate < 0 && g_burst.empty();
     if (g_last.file.empty()) g_last.file = g_dir + "saves.ini";
     for (int w = 0; w < 2; ++w) {
-        const int v[5] = {g_st[w].vanilla, g_st[w].extra, g_st[w].mus, g_muscleKnown[w] ? g_st[w].muscle : -1, g_st[w].phase};
-        std::copy(v, v + 5, g_last.v[w]);
+        const int v[6] = {g_st[w].vanilla, g_st[w].extra, g_st[w].mus, g_muscleKnown[w] ? g_st[w].muscle : -1, g_st[w].phase, fullOf(w)};
+        std::copy(v, v + 6, g_last.v[w]);
     }
     LeaveCriticalSection(&g_evLock);
 }
@@ -1780,6 +1830,132 @@ void calTick() {
             }
         }
         c = now;
+    }
+}
+// ---- the stuffed belly: eating and digesting ----
+// The record's food (S+16) goes up with every bite, as far as 125; so do the amounts of its list of meals (S+64: +8 an array, +16 how many;
+// entries of 12 bytes from +28 on: item, time, amount), which the game empties now and then. Workouts take from the food, the day's end sets
+// it to 0 (and takes the timer out). Digested by the game's clock, so sleeping and waiting count.
+constexpr float kFullFood = 120.f;  // what fills an empty belly: twelve protein shakes, six chocolate bars
+float g_stuffHours = 8.f;          // from full to empty
+struct FoodSeen { uintptr_t S = 0; float food = 0, meals = 0; } g_food[2];
+int64_t g_stuffClock = -1;  // the game's time at the last look, in minutes
+void stuffForget() { g_food[0] = g_food[1] = FoodSeen{}, g_stuffClock = -1, g_stuffShown[0] = g_stuffShown[1] = -1; }
+float mealsOf(uintptr_t S) {
+    uintptr_t list = 0, at = 0;
+    int32_t n = 0, len = 0, stride = 0;
+    if (!rd(S + 64, list) || !list || !rd(list + 8, at) || !at || !rd(list + 16, n) || !rd(at + 8, len) || !rd(at + 16, stride) || stride != 12 || n < 0 || n > len || len > 64) return 0;
+    float sum = 0;
+    for (int i = 0; i < n; ++i) {
+        float x = 0;
+        if (rd(at + 0x28 + size_t(i) * 12 + 8, x) && std::isfinite(x) && x > 0) sum += x;
+    }
+    return sum;
+}
+// What was eaten between two looks at one record; dayEnds: its timer is gone.
+float eaten(const FoodSeen& was, const FoodSeen& now, bool dayEnds) {
+    if (!was.S || was.S != now.S) return 0;
+    const float food = dayEnds && now.food == 0 ? 0.f : now.food - was.food;
+    const float up = std::max(food, now.meals - was.meals);
+    return up > 0.01f ? std::min(up, kFullFood) : 0.f;
+}
+// The food stops at 125, and few items go into the list: past that a bite can't be told by the record. So the script that gives an item's
+// effects to a character also adds the food of each bite to a number of ours, whatever the record does with it.
+#include "eat_count.inc"
+volatile float* g_eatSum = nullptr;  // in memory of its own that is never given back: the script may be on its way there when we go; 8 bytes on, whose it was
+uint8_t g_eatTheirs[sizeof kEatOurs] = {}, g_eatOurs[sizeof kEatOurs] = {};
+bool g_eatIn = false;
+uint64_t fnv1a(const uint8_t* b, size_t n, uint64_t h = 0xCBF29CE484222325ull);
+bool gymPut(uintptr_t a, const uint8_t* b, size_t n);
+uintptr_t scriptAt(uint32_t name);
+extern const uint32_t kEatScript;
+void eatMake(uint64_t number) {  // the number's address, stored as the script's operands are
+    memcpy(g_eatOurs, kEatOurs, sizeof kEatOurs);
+    for (int i = 0; i < 8; ++i) g_eatOurs[kEatNumber + i] = uint8_t(uint8_t(number >> (8 * i)) * 0x65) ^ uint8_t((((8 + i) & 15) << 4) | ((5 ^ i) & 15));
+}
+// 1: ours stands there now, 0: the game's does, -1: another script.
+int eatPut(uintptr_t code, bool on) {
+    uint8_t now[sizeof kEatOurs];
+    if (!peek(code + kEatAt, now, sizeof now)) return -1;
+    const bool ours = !memcmp(now, g_eatOurs, sizeof now), theirs = fnv1a(now, sizeof now) == kEatTheirs;
+    if (!ours && !theirs) return -1;
+    if (theirs) memcpy(g_eatTheirs, now, sizeof now);
+    if (ours != on) gymPut(code + kEatAt, on ? g_eatOurs : g_eatTheirs, sizeof now);
+    return on ? 1 : 0;
+}
+void eatSet(bool on) {
+    static bool said = false;
+    if (on && !g_eatSum) {
+        g_eatSum = static_cast<volatile float*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        if (!g_eatSum) return;
+        eatMake(uint64_t(reinterpret_cast<uintptr_t>(g_eatSum)));
+    }
+    if (!g_eatSum) return;
+    const uintptr_t at = scriptAt(kEatScript);
+    uintptr_t code = 0;
+    const int is = at && rd(at + 0xE8, code) && code ? eatPut(code, on) : 0;
+    g_eatIn = is == 1;
+    if (is < 0 && on && !said) said = true, logf("stuffed belly: the fitness script isn't as known: bites count only while the calories have room");
+}
+// Who got it: one can feed the other, whoever is played. The character's object has the name's hash 12 bytes in.
+int eaterOf(uintptr_t object, int played) {
+    uint32_t name = 0;
+    if (object && rd(object + 12, name)) for (int w = 0; w < 2; ++w) if (name == (w == JASON ? kJasonHash : kLuciaHash)) return w;
+    return played;
+}
+float digested(float full, float minutes, float hours) { return std::max(0.f, full - minutes / (60.f * std::max(1.f, hours))); }
+int64_t dayNumber(int y, int m, int d) {  // days since 1970
+    y -= m <= 2;
+    const int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const int yoe = int(y - era * 400), doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+}
+int64_t gameMinutes() {
+    const int y = vh::invoke<int>(0x73B5B7451EC9235Dull), m = vh::invoke<int>(0x86154E53D2BB1703ull), d = vh::invoke<int>(0x3ABB7F5A20D02869ull);
+    const int h = vh::invoke<int>(0x3D4E6E6637D30DF7ull), n = vh::invoke<int>(0x47DC2440B1E9DDCEull);
+    if (y < 1970 || y > 2200 || d < 1 || d > 31 || h < 0 || h > 23 || n < 0 || n > 59) return -1;
+    for (int from : {1, 0})  // (the game counts the months from 0 or 1: only the steps between two looks matter here)
+        if (m >= from && m <= 11 + from) return (dayNumber(y, m + 1 - from, d) * 24 + h) * 60 + n;
+    return -1;
+}
+bool dayTimer(uintptr_t S);
+void stuffMove(int w, float dt) {  // the body follows in a second or a few, never at once
+    const bool edit = g_stuffEdit == w && w == g_pedWho;
+    const float to = edit ? 1.f : g_stuffOn ? g_st[w].full : 0.f;
+    float& at = g_stuffShown[w];
+    if (at < 0) at = edit ? g_st[w].full : to;
+    if (edit) g_stuffQuick[w] = true;
+    const float most = (g_stuffQuick[w] ? 0.8f : 0.15f) * dt;
+    at += std::max(-most, std::min(most, to - at));
+    if (!edit && at == to) g_stuffQuick[w] = false;
+}
+void stuffTick() {
+    static double lookAt = 0, last = 0;
+    const float dt = float(std::min(0.1, std::max(0.0, g_now - last)));
+    last = g_now;
+    for (int w = 0; w < 2; ++w) stuffMove(w, dt);
+    if (g_now < lookAt && lookAt - g_now < 1.0) return;
+    lookAt = g_now + 0.25;
+    eatSet(true);
+    const float bites = g_eatIn && std::isfinite(*g_eatSum) ? std::min(float(*g_eatSum), kFullFood) : 0.f;  // (workouts take from it as well)
+    const int eater = g_eatIn ? eaterOf(uintptr_t(*reinterpret_cast<volatile uint64_t*>(g_eatSum + 2)), g_pedWho) : -1;
+    if (g_eatIn) *g_eatSum = 0;
+    if (g_candidate >= 0 || !g_burst.empty() || g_now < g_freshUntil) { g_food[0] = g_food[1] = FoodSeen{}, g_stuffClock = -1; return; }  // a load
+    const int64_t clock = gameMinutes(), gone = clock >= 0 && g_stuffClock >= 0 ? clock - g_stuffClock : 0;
+    if (clock >= 0) g_stuffClock = clock;
+    for (int w = 0; w < 2; ++w) {
+        uint32_t r[6];
+        FoodSeen now;
+        const float was = g_st[w].full;
+        if (gone > 0 && gone < 60 * 24 * 14) g_st[w].full = digested(was, float(gone), g_stuffHours);
+        if (recOk(w, r)) now.S = g_rec[w].S, memcpy(&now.food, &r[4], 4), now.meals = mealsOf(now.S);
+        const float up = std::max(now.S && std::isfinite(now.food) ? eaten(g_food[w], now, !dayTimer(now.S)) : 0.f, w == eater ? bites : 0.f);
+        if (up > 0.01f) {
+            g_st[w].full = std::min(1.f, g_st[w].full + up / kFullFood);
+            logf("%s: ate %.1f (food %.1f -> %.1f): %.0f%% full%s", whoName(w), up, g_food[w].food, now.food, g_st[w].full * 100, w == g_pedWho ? "" : ", not the one played");
+        }
+        g_food[w] = now;
+        if (g_st[w].full != was) g_dirty = true;
     }
 }
 double g_skinAt = 0;
@@ -2232,6 +2408,7 @@ void strengthTick(int) {
 // pending, method 18 points to it; the one call left out counts the time passed at its next turn. (1.0.2.1: classes 2973 and 4469,
 // 0x88 bytes each, +58 the methods, 8 bytes each.)
 constexpr uint32_t kFitnessScript = 0x17CA1D94;
+extern const uint32_t kEatScript = kFitnessScript;
 struct Method { int cls; uint32_t look, dress; };
 constexpr Method kMethods[2] = {{2973, 0x255C96, 0x2576D3}, {4469, 0x263EC7, 0x265904}};
 uintptr_t g_methods[2] = {};  // where method 18 is, while it points elsewhere
@@ -2296,7 +2473,7 @@ void quickTick() {
 constexpr uint32_t kGymScript = 0x9EDAAB12;
 constexpr int kGymN = int(sizeof kGymPatches / sizeof *kGymPatches);
 std::vector<uint8_t> g_gymOurs[kGymN], g_gymTheirs[kGymN];  // made up from the loaded script; what stood there
-uint64_t fnv1a(const uint8_t* b, size_t n, uint64_t h = 0xCBF29CE484222325ull) {
+uint64_t fnv1a(const uint8_t* b, size_t n, uint64_t h) {
     for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 0x100000001B3ull;
     return h;
 }
@@ -2373,7 +2550,7 @@ void gymSet(bool on) {  // plain memory, from any thread; all as known or nothin
         uint32_t bad = 0;
         if (said) return;
         if (is != 0 || !gymMake(code, bad)) {
-            said = true, logf("gym weights: the game's script isn't as known (%X): left alone", bad);
+            said = true, logf("gym weights: the game's script isn't as known (%X): left alone", bad); notifyf("Heavy Weight: the gym's weights couldn't be added (ViceHook.log)");
             return;
         }
         if (!gymWrite(code, true)) {
@@ -2392,6 +2569,7 @@ void gymTick() {
 }
 void skinOff() {  // the rows the game's own again: plain memory, from any thread
     gymSet(false);
+    eatSet(false);
     quickOff();
     if (g_gameState > 0) for (int w : {JASON, LUCIA}) skinPut(w, skinRows(w), -1, 0);
 }
@@ -5664,6 +5842,7 @@ void remove() {
 
 void clothesRows();
 void editTick(int who);
+void stuffPageTick();
 bool g_hookTried = false, g_attrTried = false;
 DWORD g_tickThread = 0;  // the game's script thread
 // What Lucia wears: looked at on every tick in a cutscene or the montage, else now and then, to know what it was.
@@ -5737,6 +5916,7 @@ void tick(void*, double dt) {
         g_pedWho = who;
     }
     editTick(who >= 0 && ped ? who : -1);
+    stuffPageTick();
     if (who < 0 || !ped) {
         quickOff();
         cfit::tick({});
@@ -5758,6 +5938,7 @@ void tick(void*, double dt) {
     for (int w : {JASON, LUCIA}) muscleTick(w);
     liveTick(who);
     calTick();
+    stuffTick();
     levelTick(who);
     healthTick();
     strengthTick(who);
@@ -6260,6 +6441,83 @@ void editTick(int who) {
     if (g_edit.on && g_now - g_edit.beat > ((g_api->get_state(C()) & KEROSENE_STATE_MENU_OPEN) ? 1.0 : 0.3)) editEnd();
     if ((g_bodyDirty[0] || g_bodyDirty[1] || g_muscleDirty[0] || g_muscleDirty[1] || g_leanDirty[0] || g_leanDirty[1]) && g_now >= g_bodySaveAt) saveNow();
 }
+// ---- Edit Stuffed Belly ----
+KeroItem g_stuffRow[kStuffN + 1] = {};
+double g_stuffBeat = -10, g_stuffSaveAt = 0;
+int g_stuffWho = -2;  // whose values the rows show
+bool g_stuffDirty = false;
+void loadStuffed() {
+    auto kv = readIni(g_dir + "stuffed.ini");
+    if (kv.count("hours")) g_stuffHours = std::max(1.f, std::min(24.f, strtof(kv["hours"].c_str(), nullptr)));
+    for (int w = 0; w < 2; ++w) {
+        g_stuff[w].clear();
+        for (int i = 0; i < kStuffN; ++i) {
+            auto it = kv.find(std::string(whoKey(w)) + "." + kStuffKeys[i]);
+            const float v = it != kv.end() ? strtof(it->second.c_str(), nullptr) : kStuffShipped[w][i];
+            g_stuff[w][kStuffKeys[i]] = std::isfinite(v) ? std::max(-100.f, std::min(200.f, v)) : kStuffShipped[w][i];
+        }
+    }
+    g_stuffDirty = false, g_stuffWho = -2;
+}
+void saveStuffed() {
+    std::ofstream f(g_dir + "stuffed.ini", std::ios::trunc);
+    if (!f) return;
+    f << "# Heavy Weight: the belly when it is full, on top of the body, percent. Written by Edit Stuffed Belly in the addon's menu.\r\n# hours: the game's, from full to empty.\r\nhours=" << g_stuffHours << "\r\n";
+    for (int w = 0; w < 2; ++w) for (const char* k : kStuffKeys) f << whoKey(w) << "." << k << "=" << valOf(g_stuff[w], k) << "\r\n";
+    g_stuffDirty = false;
+}
+void stuffChanged() { if (!g_stuffDirty) g_stuffDirty = true, g_stuffSaveAt = g_now + 5.0; }
+void fillStuffed() {
+    if (g_stuffWho < 0) return;
+    g_filling = true;
+    for (int i = 0; i < kStuffN; ++i) g_api->item_set_int(C(), g_stuffRow[i], int(std::lround(valOf(g_stuff[g_stuffWho], kStuffKeys[i]))));
+    g_api->item_set_int(C(), g_stuffRow[kStuffN], int(std::lround(g_stuffHours)));
+    g_filling = false;
+}
+void txtStuffed(void*, char* o, uint32_t n) {  // asked for while the page is in view: then the belly is shown full
+    g_stuffBeat = g_now, g_stuffEdit = g_enabled && g_stuffOn ? g_pedWho : -1;
+    if (g_stuffWho != g_pedWho) g_stuffWho = g_pedWho, fillStuffed();
+    if (g_pedWho < 0) snprintf(o, n, "play as Jason or Lucia");
+    else snprintf(o, n, g_stuffEdit < 0 ? "%s, not shown: switched off" : "%s, full", whoName(g_pedWho));
+}
+void txtFull(void*, char* o, uint32_t n) {
+    if (g_pedWho < 0) snprintf(o, n, "-");
+    else snprintf(o, n, "%.0f%%", g_st[g_pedWho].full * 100);
+}
+void onStuffSlide(void* u, int32_t v) {
+    const int i = slotIn(u);
+    if (g_filling || i < 0 || i > kStuffN) return;
+    if (i == kStuffN) g_stuffHours = float(std::max(1, std::min(24, int(v))));
+    else if (g_stuffWho >= 0) g_stuff[g_stuffWho][kStuffKeys[i]] = float(v);
+    stuffChanged();
+}
+void onStuffDefault(void*) {
+    if (g_stuffWho < 0) return;
+    for (int i = 0; i < kStuffN; ++i) g_stuff[g_stuffWho][kStuffKeys[i]] = kStuffShipped[g_stuffWho][i];
+    fillStuffed(), stuffChanged();
+}
+void onStuffFill(void* u) {
+    const int w = menuWho();
+    g_st[w].full = slotIn(u) ? std::min(1.f, g_st[w].full + 0.25f) : 0.f, g_dirty = true;
+    notifyf("%s: the belly is %.0f%% full", whoName(w), g_st[w].full * 100);
+}
+void onStuffOn(void*, int on) { g_stuffOn = on != 0; }
+void stuffPageTick() {
+    if (g_stuffEdit >= 0 && (g_stuffEdit != g_pedWho || !g_stuffOn || g_now - g_stuffBeat > ((g_api->get_state(C()) & KEROSENE_STATE_MENU_OPEN) ? 1.0 : 0.3))) g_stuffEdit = -1;
+    if (g_stuffDirty && (g_now >= g_stuffSaveAt || g_stuffSaveAt - g_now > 60)) saveStuffed();
+}
+void makeStuffedPage(void* c, KeroMenu page) {
+    const KeroMenu m = g_api->menu_create(c, "Heavy Weight Stuffed Belly");
+    g_api->add_link(c, page, "Edit Stuffed Belly", "How the belly looks when it is full, how long that lasts, and filling it by hand.", m);
+    g_api->add_info(c, m, "Belly Shown", "While you are here, the character you play has a full belly. The sliders come on top of the body there is, so it fits every fat and muscle level.", txtStuffed, nullptr);
+    static const struct { const char *name, *desc; int lo; } k[kStuffN] = {{"Belly Fat", "The whole belly bigger.", -100}, {"Belly Roundness", "Rounder and further out in the middle.", 0}, {"Love Handles", "The sides of the waist.", -100}};
+    for (int i = 0; i < kStuffN; ++i) g_stuffRow[i] = g_api->add_int(c, m, k[i].name, k[i].desc, 0, k[i].lo, 200, 1, "%d%%", onStuffSlide, reinterpret_cast<void*>(intptr_t(i)));
+    g_api->add_action(c, m, "Default Shape", "The three sliders back to how they came with the mod.", onStuffDefault, nullptr);
+    g_stuffRow[kStuffN] = g_api->add_int(c, m, "Hours To Digest", "How many hours of the game's time it takes from full to empty. For both characters.", 8, 1, 24, 1, "%d h", onStuffSlide, reinterpret_cast<void*>(intptr_t(kStuffN)));
+    g_api->add_info(c, m, "Full Now", "How full the belly of the character you play really is: seen once you leave this page.", txtFull, nullptr);
+    g_api->add_action(c, m, "Fill Up +25%", "As after a meal, without eating. Calories stay as they are.", onStuffFill, reinterpret_cast<void*>(intptr_t(1)));
+    g_api->add_action(c, m, "Empty", "Nothing in the belly any more.", onStuffFill, nullptr);
+}
 void onPreviewStage(void*, int32_t v) { g_previewStage = stageOrder(std::max(0, std::min(kAllStages - 1, v))), g_skinAt = 0; }
 void onPreviewMuscle(void*, int32_t v) { g_previewMuscle = v != 0, g_skinAt = 0, ++cfit::g_version; }
 void onPreviewMuscleAt(void*, int32_t v) { g_previewMuscleAt = std::max(0, std::min(kPreviewMuscles - 1, v)), g_skinAt = 0, ++cfit::g_version; }
@@ -6278,6 +6536,7 @@ void txtSkin(void*, char* o, uint32_t n) { snprintf(o, n, "%s", g_skinText.c_str
 void onReload(void*) {
     editEnd();
     loadShapes();
+    loadStuffed();
     g_pagesWho = -2;
     cfit::g_fits.clear();
     cfit::loadFits();
@@ -6324,6 +6583,7 @@ DWORD cleanUp() {
     if (g_dirty) saveState();
     if (cfit::g_fitsDirty) cfit::saveFits();
     saveNow();
+    if (g_stuffDirty) saveStuffed();
     g_hookTried = g_attrTried = false;
     return GetTickCount() - t0;
 }
@@ -6336,7 +6596,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Heavy Weight");
-    snprintf(out->version, sizeof out->version, "1.2.1");
+    snprintf(out->version, sizeof out->version, "1.3.0");
     return KEROSENE_OK;
 }
 
@@ -6348,6 +6608,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     if (api->get_data_dir(c, dir, sizeof dir) != KEROSENE_OK) return KEROSENE_ERROR;
     g_dir = dir;
     loadShapes();
+    loadStuffed();
     loadKits();
     loadState();
     loadSlots();
@@ -6372,8 +6633,10 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                                         "Edit Max Fat. Needs Clothes Fit on.", 1, onHips, nullptr);
     const KeroItem ul = api->add_toggle(c, page, "Unlock Weight Gain After Making Gainz", "After Making Gainz the story locks Lucia's weight for a while. On: sets muscle to Max instead of Enhanced, allowing gaining and losing fat. "
                                         "Off (closer to vanilla): muscle remains on Enhanced, weight can't be gained or lost (will stay at Low 4).", 1, onUnlock, nullptr);
-    for (KeroItem i : {en, nm, cf, bp, hp, ul}) api->item_set_saved(c, i, 1);
+    const KeroItem sb = api->add_toggle(c, page, "Stuffed Belly", "Eating makes the belly bigger for a while, more with every bite. It goes back as the game's time passes. How it looks: Edit Stuffed Belly.", 1, onStuffOn, nullptr);
+    for (KeroItem i : {en, nm, cf, bp, hp, ul, sb}) api->item_set_saved(c, i, 1);
     makePages(c, page);
+    makeStuffedPage(c, page);
     api->add_info(c, page, "Clothes Fit Now", "How far clothes are moved off the body now (the furthest point), and the shoulder width added.", txtFit, nullptr);
     const KeroMenu clothes = api->menu_create(c, "Heavy Weight Clothes");
     api->add_link(c, page, "Clothes Now Worn", "A size for each garment, remembered for it.", clothes);
@@ -6442,7 +6705,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Heavy Weight 1.2.1 started (data: %s)", dir);
+    logf("Heavy Weight 1.3.0 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 
